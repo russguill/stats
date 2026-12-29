@@ -38,7 +38,7 @@
     // Your local time zone, used to decide what "today" means.
     "TIMEZONE": "America/Chicago",
     // How far back to load history. The 30-day baselines are complete from 30 days after this.
-    "HISTORY_START": "2026-11-01",
+    "HISTORY_START": "2026-01-01",
     // Optional: set both to have the Worker verify Cloudflare Access sign-ins itself.
     // Team domain looks like "yourteam.cloudflareaccess.com". AUD is on the Access application's page.
     "ACCESS_TEAM_DOMAIN": "",

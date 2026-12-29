@@ -357,7 +357,7 @@
 
   async function load() {
     try {
-      const res = await fetch('/api/days?n=120', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const res = await fetch('/api/days?n=400', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
       if (res.status === 403) {
         showStatus('You’re signed out. Reload the page to sign in again.');
         return;

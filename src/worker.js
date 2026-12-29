@@ -8,7 +8,8 @@ import {
   parseDailySummaries, parseSleep, parseHrv, parseActivities, parseWeight, keyPaths,
 } from './parse.js';
 
-const BACKFILL_CHUNK_DAYS = 7;
+// Four weeks of history per half-past run. 28 days fits every endpoint's range limit.
+const BACKFILL_CHUNK_DAYS = 28;
 // Each sync rescores only the last 45 days. Older scores stop changing once
 // they fall out of every newer day's 30-day baseline window.
 const RESCORE_DAYS = 45;
@@ -39,7 +40,7 @@ function addDays(date, n) {
 // Garmin's daily summary already carries steps, intensity minutes, calories,
 // resting heart rate, stress, and Body Battery, so the separate stress, Body Battery,
 // and heart rate endpoints (whose minute-by-minute arrays are slow to read) are skipped.
-async function fetchWindow(g, from, to, { keepRaw = false } = {}) {
+async function fetchWindow(g, from, to, { keepRaw = false, activityLimit = 25 } = {}) {
   const map = {};
   const errors = [];
   const raw = [];
@@ -49,7 +50,7 @@ async function fetchWindow(g, from, to, { keepRaw = false } = {}) {
     ['dailysummaries', () => g.dailySummaries(from, to), (j) => parseDailySummaries(j, map)],
     ['sleep', () => g.sleepSummaries(from, to), (j) => parseSleep(j, map)],
     ['hrv', () => g.hrv(from, to), (j) => parseHrv(j, map)],
-    ['activities', () => g.activities(from, to), (j) => { activities = parseActivities(j); }],
+    ['activities', () => g.activities(from, to, activityLimit), (j) => { activities = parseActivities(j); }],
     ['weight', () => g.weight(from, to), (j) => parseWeight(j, map)],
   ];
 
@@ -96,11 +97,11 @@ export async function syncRecent(env, { keepRaw = false } = {}) {
   await save(db, recent.map, recent.activities, recent.raw.map(([name, fields]) => rawStmt(db, name, fields)));
 
   // Weight was added after history loaded, so fetch all of it once.
-  if (!recent.errors.length && (await getState(db, 'weight_history')) !== '1') {
-    const start = /^\d{4}-\d{2}-\d{2}$/.test(env.HISTORY_START || '') ? env.HISTORY_START : addDays(today, -BACKFILL_MAX_DAYS);
+  const historyStart = /^\d{4}-\d{2}-\d{2}$/.test(env.HISTORY_START || '') ? env.HISTORY_START : addDays(today, -BACKFILL_MAX_DAYS);
+  if (!recent.errors.length && (await getState(db, 'weight_history_from')) !== historyStart) {
     try {
-      const map = parseWeight(await g.weight(start, addDays(today, -4)));
-      await save(db, map, [], [setStateStmt(db, 'weight_history', '1')]);
+      const map = parseWeight(await g.weight(historyStart, addDays(today, -4)));
+      await save(db, map, [], [setStateStmt(db, 'weight_history_from', historyStart)]);
     } catch (err) {
       recent.errors.push(`weight history: ${err.message}`);
     }
@@ -122,28 +123,27 @@ export async function syncRecent(env, { keepRaw = false } = {}) {
 export async function syncBackfill(env, { force = false } = {}) {
   const db = env.DB;
   await ensureSchema(db);
-  if ((await getState(db, 'backfill_done')) === '1' && !force) return { ok: true, skipped: 'history already loaded' };
-
   const g = new Garmin(env);
   const now = localParts(env.TIMEZONE);
   const today = now.date;
   const cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
   // Stop at HISTORY_START (a date in wrangler.jsonc), or a year back if it isn't set.
+  // Moving HISTORY_START earlier picks up where the last load stopped.
   const start = /^\d{4}-\d{2}-\d{2}$/.test(env.HISTORY_START || '') ? env.HISTORY_START : addDays(today, -BACKFILL_MAX_DAYS);
-  if (cursor < start) {
+  if (cursor < start && !force) {
     await db.batch([setStateStmt(db, 'backfill_done', '1')]);
     return { ok: true, skipped: `history already loaded back to ${start}` };
   }
   const earliest = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
   const from = earliest < start ? start : earliest;
 
-  const chunk = await fetchWindow(g, from, cursor);
+  const chunk = await fetchWindow(g, from, cursor, { activityLimit: 100 });
   const state = [];
   if (!chunk.errors.length) {
     const reachedLimit = from <= start;
-    const empty = Object.keys(chunk.map).length === 0 && from < addDays(today, -60);
+    const empty = false; // keep going to HISTORY_START even through gaps (watch off, travel)
     state.push(setStateStmt(db, 'backfill_to', addDays(from, -1)));
-    if (reachedLimit || empty) state.push(setStateStmt(db, 'backfill_done', '1'));
+    state.push(setStateStmt(db, 'backfill_done', reachedLimit || empty ? '1' : '0'));
   }
   await save(db, chunk.map, chunk.activities, state);
 

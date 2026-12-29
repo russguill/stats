@@ -43,7 +43,7 @@ The suggestions, progress, and insights are worked out in the browser from data 
 4. **Garmin key.** Garmin Connect (web) → Settings → Personal API Key → Create. Then, on the Worker: Settings → Variables and Secrets → Add → type **Secret**, name `GARMIN_API_KEY`, paste the key.
 5. **One-time PIN.** Zero Trust → Integrations → Identity providers → make sure One-time PIN is added, so Access can email you a code.
 
-The first sync runs at the top of the next hour. A second job at half past each hour loads one more week of history, back to `HISTORY_START` in `wrangler.jsonc` (Nov 1, 2026). Splitting the two keeps CPU time per run low.
+The first sync runs at the top of the next hour. A second job at half past each hour loads four more weeks of history, back to `HISTORY_START` in `wrangler.jsonc` (Jan 1, 2026). Moving that date earlier picks up where the last load stopped. Splitting the two keeps CPU time per run low.
 
 ### Optional: stricter sign-in check
 

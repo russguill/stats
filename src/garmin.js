@@ -116,9 +116,9 @@ export class Garmin {
   heartRate(date) {
     return this.get('/wellness-service/wellness/dailyHeartRate', { date });
   }
-  activities(from, to) {
+  activities(from, to, limit = 25) {
     return this.get('/activitylist-service/activities/search/activities', {
-      start: 0, limit: 25, startDate: from, endDate: to,
+      start: 0, limit, startDate: from, endDate: to,
     });
   }
 }
