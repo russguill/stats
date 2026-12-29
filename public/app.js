@@ -22,6 +22,7 @@
 
   let data = null;
   let range = 'today';
+  let goals = null; // set up on load, from goals.js
 
   // ---------- helpers ----------
 
@@ -344,6 +345,7 @@
     renderTrend();
     renderTiles(period);
     renderFooter();
+    if (goals) goals.render(data);
     if (data.errors && data.errors.length) {
       showStatus(`The last sync had trouble: ${data.errors.join('; ')}`);
     } else {
@@ -396,6 +398,7 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.StatsGoals === 'function') goals = window.StatsGoals({ el, tubes });
     $('sync-btn').addEventListener('click', syncNow);
     for (const b of document.querySelectorAll('.range')) {
       b.addEventListener('click', () => {

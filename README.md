@@ -22,6 +22,15 @@ Each pillar is scored 0–100 against your own baseline (the median of the previ
 
 If a pillar has no data for a day, the other weights are rescaled. Today's running totals (steps, intensity minutes, calories) are compared against a baseline pro-rated for the time of day, so the score isn't low every morning. Weights and the scoring curve are in `src/score.js`.
 
+## Goals & insights
+
+Below the daily tiles:
+
+- **Weekly goals.** Each week starts with three suggested goals based on your previous four weeks (steps, 7-hour nights, workouts, intensity minutes, step-goal days, sleep score). Accept, adjust, or skip each one, or tap Refresh for other options. Accepted goals show progress through the week, and the next week opens with a recap.
+- **Insights.** Patterns in your history, like how steps relate to that night's sleep or how your resting heart rate is trending. Each one shows how many days it rests on and a strength rating, and only appears once the pattern holds across at least five days.
+
+The suggestions, progress, and insights are worked out in the browser from data the page already loads. Only goal choices are saved, in the `goals` table through `/api/goals`.
+
 ## Setup (all in the Cloudflare dashboard)
 
 1. **Worker from GitHub.** Workers & Pages → Create → Import a repository → `russguill/stats`.

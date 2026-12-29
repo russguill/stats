@@ -247,6 +247,42 @@ async function apiDays(env, url) {
   });
 }
 
+// ---------- goals ----------
+
+const GOAL_KINDS = ['steps_avg', 'sleep_nights', 'workouts', 'intensity', 'step_goal_days', 'sleep_score'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function apiGoalsGet(env, url) {
+  await ensureSchema(env.DB);
+  const week = url.searchParams.get('week');
+  if (!DATE_RE.test(week || '')) return json({ error: 'week must be YYYY-MM-DD' }, 400);
+  const { results } = await env.DB.prepare(
+    'SELECT week_start, kind, target, status FROM goals WHERE week_start IN (?, ?) ORDER BY week_start, kind'
+  ).bind(week, addDays(week, -7)).all();
+  return json({ goals: results });
+}
+
+async function apiGoalsPost(env, request) {
+  await ensureSchema(env.DB);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Expected JSON' }, 400); }
+  const { week_start: week, kind, status } = body || {};
+  const target = Number(body && body.target);
+  if (!DATE_RE.test(week || '') || !GOAL_KINDS.includes(kind) || !['accepted', 'skipped', 'cleared'].includes(status)) {
+    return json({ error: 'Invalid goal' }, 400);
+  }
+  if (status === 'cleared') {
+    await env.DB.prepare('DELETE FROM goals WHERE week_start = ? AND kind = ?').bind(week, kind).run();
+    return json({ ok: true });
+  }
+  if (!Number.isFinite(target) || target <= 0 || target > 100000) return json({ error: 'Invalid target' }, 400);
+  await env.DB.prepare(
+    'INSERT INTO goals (week_start, kind, target, status, updated_at) VALUES (?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(week_start, kind) DO UPDATE SET target = excluded.target, status = excluded.status, updated_at = excluded.updated_at'
+  ).bind(week, kind, target, status, new Date().toISOString()).run();
+  return json({ ok: true });
+}
+
 async function apiDebug(env) {
   await ensureSchema(env.DB);
   const { results } = await env.DB.prepare('SELECT endpoint, fetched_at, body FROM raw ORDER BY endpoint').all();
@@ -268,6 +304,11 @@ export default {
 
     try {
       if (url.pathname === '/api/days' && request.method === 'GET') return await apiDays(env, url);
+      if (url.pathname === '/api/goals' && request.method === 'GET') return await apiGoalsGet(env, url);
+      if (url.pathname === '/api/goals' && request.method === 'POST') {
+        if (request.headers.get('x-stats-request') !== '1') return json({ error: 'Missing request header' }, 400);
+        return await apiGoalsPost(env, request);
+      }
       if (url.pathname === '/api/debug' && request.method === 'GET') return await apiDebug(env);
       if (url.pathname === '/api/sync' && request.method === 'POST') {
         // A custom header can't be sent from another site without permission,

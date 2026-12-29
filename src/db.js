@@ -14,6 +14,9 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS activities_date ON activities(date)`,
   `CREATE TABLE IF NOT EXISTS raw (endpoint TEXT PRIMARY KEY, fetched_at TEXT, body TEXT)`,
   `CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT)`,
+  `CREATE TABLE IF NOT EXISTS goals (
+    week_start TEXT, kind TEXT, target REAL, status TEXT, updated_at TEXT,
+    PRIMARY KEY (week_start, kind))`,
 ];
 
 export const DAY_FIELDS = [

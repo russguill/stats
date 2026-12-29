@@ -49,3 +49,12 @@ CREATE TABLE IF NOT EXISTS state (
   k TEXT PRIMARY KEY,
   v TEXT
 );
+
+CREATE TABLE IF NOT EXISTS goals (
+  week_start TEXT,                -- Monday, YYYY-MM-DD
+  kind TEXT,                      -- steps_avg, sleep_nights, workouts, intensity, step_goal_days, sleep_score
+  target REAL,
+  status TEXT,                    -- accepted or skipped
+  updated_at TEXT,
+  PRIMARY KEY (week_start, kind)
+);
