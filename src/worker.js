@@ -9,7 +9,13 @@ import {
   parseActivities, keyPaths,
 } from './parse.js';
 
-const BACKFILL_CHUNK_DAYS = 14;
+const BACKFILL_CHUNK_DAYS = 7;
+// Each sync rescores only the last 45 days. Older scores stop changing once
+// they fall out of every newer day's 30-day baseline window.
+const RESCORE_DAYS = 45;
+// Days of history loaded before a scored range: 30 for the baseline plus 7 for the
+// rolling workout load, with a little room to spare.
+const CONTEXT_DAYS = 40;
 const BACKFILL_MAX_DAYS = 365;
 
 // ---------- dates ----------
@@ -53,7 +59,7 @@ async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false }
       const json = await call();
       if (json != null) {
         parse(json);
-        if (keepRaw) raw.push([name, json]);
+        if (keepRaw) raw.push([name, keyPaths(json)]); // field names only, to keep CPU and storage low
       }
     } catch (err) {
       errors.push(`${name}: ${err.message}`);
@@ -83,8 +89,10 @@ export async function runSync(env, { forceBackfill = false } = {}) {
   const done = (await getState(db, 'backfill_done')) === '1' && !forceBackfill;
   let cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
   const state = [];
+  let backfilled = null;
   if (!done && !errors.length) {
     const from = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
+    backfilled = { from, to: cursor };
     const chunk = await fetchWindow(g, from, cursor);
     errors.push(...chunk.errors);
     for (const [date, fields] of Object.entries(chunk.map)) dayMap[date] = { ...fields, ...(dayMap[date] || {}) };
@@ -106,8 +114,15 @@ export async function runSync(env, { forceBackfill = false } = {}) {
     ...state,
   ]);
 
-  // 4. Recalculate workouts and scores for every stored day.
-  await rescoreAll(env, now);
+  // 4. Recalculate workouts and scores: the recent days, plus any history just loaded
+  //    and the newer days whose baselines it feeds into.
+  const hasActivities = !!(await db.prepare('SELECT 1 AS x FROM activities LIMIT 1').first());
+  await rescoreRange(env, now, addDays(today, -(RESCORE_DAYS - 1)), today, hasActivities);
+  if (backfilled) {
+    const to = addDays(backfilled.to, CONTEXT_DAYS);
+    const recentStart = addDays(today, -(RESCORE_DAYS - 1));
+    await rescoreRange(env, now, backfilled.from, to < recentStart ? to : addDays(recentStart, -1), hasActivities);
+  }
 
   await db.batch([
     setStateStmt(db, 'last_sync', new Date().toISOString()),
@@ -117,10 +132,16 @@ export async function runSync(env, { forceBackfill = false } = {}) {
   return { ok: errors.length === 0, errors, days: Object.keys(dayMap).length, activities: activities.length, calls: g.calls };
 }
 
-async function rescoreAll(env, now) {
+// Rescore the days from `from` to `to`, loading earlier days only as baseline context.
+async function rescoreRange(env, now, from, to, hasActivities) {
+  if (to < from) return;
   const db = env.DB;
-  const { results: days } = await db.prepare('SELECT * FROM days ORDER BY date').all();
-  const { results: acts } = await db.prepare('SELECT date, duration_s, aerobic_te FROM activities').all();
+  const start = addDays(from, -CONTEXT_DAYS);
+  const [{ results: days }, { results: acts }] = await Promise.all([
+    db.prepare('SELECT * FROM days WHERE date >= ? AND date <= ? ORDER BY date').bind(start, to).all(),
+    db.prepare('SELECT date, duration_s, aerobic_te FROM activities WHERE date >= ? AND date <= ?').bind(start, to).all(),
+  ]);
+  if (!days.length) return;
 
   const perDay = {};
   for (const a of acts) {
@@ -141,14 +162,15 @@ async function rescoreAll(env, now) {
   const scored = scoreDays(days, {
     today: now.date,
     dayFraction: (now.hour + now.minute / 60) / 24,
-    hasActivities: acts.length > 0,
+    hasActivities,
   });
 
-  // Only write rows whose numbers changed, to stay far below D1's free write limits.
+  // Write only days inside the range whose numbers changed, to keep D1 writes low.
   const stamp = new Date().toISOString();
   const stmts = [];
   scored.forEach((s, i) => {
     const d = days[i];
+    if (d.date < from) return;
     const pillars = JSON.stringify(s.pillars);
     const after = [d.workout_count, d.workout_seconds, d.workout_load, pillars, s.score].join('|');
     if (after === before[i]) return;
@@ -206,7 +228,9 @@ async function apiDebug(env) {
   return json(results.map((r) => {
     let parsed = null;
     try { parsed = JSON.parse(r.body); } catch { /* trimmed or not JSON */ }
-    return { endpoint: r.endpoint, fetched_at: r.fetched_at, fields: parsed ? keyPaths(parsed) : ['(not JSON)'] };
+    // New rows already hold a list of field paths; older rows hold the whole response.
+    const isList = Array.isArray(parsed) && parsed.every((x) => typeof x === 'string');
+    return { endpoint: r.endpoint, fetched_at: r.fetched_at, fields: parsed ? (isList ? parsed : keyPaths(parsed)) : ['(not JSON)'] };
   }));
 }
 
