@@ -48,11 +48,7 @@ Access already blocks everyone else. For a second check inside the Worker, set t
 - `/api/days?n=60`: the stored days as JSON
 - `/api/debug`: the field names Garmin sent in the latest response from each endpoint, for tuning `src/parse.js`
 
-To pull data right away instead of waiting for the hour, open the browser console on the dashboard and run:
-
-```js
-fetch('/api/sync', { method: 'POST' }).then((r) => r.json()).then(console.log)
-```
+To pull data right away instead of waiting for the hour, tap **Sync now** on the dashboard. Manual syncs are limited to one every two minutes. Your watch has to have synced to Garmin Connect first.
 
 ## Garmin key expiry
 

@@ -221,6 +221,15 @@ export default {
       if (url.pathname === '/api/days' && request.method === 'GET') return await apiDays(env, url);
       if (url.pathname === '/api/debug' && request.method === 'GET') return await apiDebug(env);
       if (url.pathname === '/api/sync' && request.method === 'POST') {
+        // A custom header can't be sent from another site without permission,
+        // so this stops other pages from triggering syncs.
+        if (request.headers.get('x-stats-request') !== '1') return json({ error: 'Missing request header' }, 400);
+        await ensureSchema(env.DB);
+        const last = Number(await getState(env.DB, 'last_manual_sync')) || 0;
+        if (Date.now() - last < 2 * 60 * 1000) {
+          return json({ error: 'Synced a moment ago. Try again in a couple of minutes.' }, 429);
+        }
+        await env.DB.batch([setStateStmt(env.DB, 'last_manual_sync', Date.now())]);
         return json(await runSync(env, { forceBackfill: url.searchParams.get('backfill') === '1' }));
       }
       return json({ error: 'Not found' }, 404);

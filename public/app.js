@@ -281,7 +281,35 @@
     }
   }
 
+  async function syncNow() {
+    const btn = $('sync-btn');
+    btn.disabled = true;
+    btn.textContent = 'Syncing…';
+    try {
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-Stats-Request': '1' },
+      });
+      const result = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        showStatus(result.error || 'Synced a moment ago. Try again in a couple of minutes.');
+      } else if (!res.ok) {
+        showStatus(`Sync didn’t finish. ${result.error || `The server answered ${res.status}`}`);
+      } else {
+        await load();
+        if (result.errors && result.errors.length) showStatus(`Synced with trouble: ${result.errors.join('; ')}`);
+      }
+    } catch (err) {
+      showStatus(`Sync didn’t finish. ${err.message}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync now';
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    $('sync-btn').addEventListener('click', syncNow);
     for (const b of document.querySelectorAll('.range')) {
       b.addEventListener('click', () => {
         range = b.dataset.range;

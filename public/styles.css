@@ -43,7 +43,24 @@ body {
 .eyebrow { margin: 0; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
 h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; letter-spacing: 0.04em; color: var(--bright); }
 
+.controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .ranges { display: flex; gap: 6px; }
+.sync {
+  min-height: 44px; padding: 0 16px; border: 1px solid #3A2E25; border-radius: 6px;
+  background: transparent; color: var(--lit); font: 500 13px var(--mono);
+  letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.sync:hover { border-color: var(--glow); }
+.sync:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.sync[disabled] { cursor: progress; color: var(--muted); }
+.sync[disabled]::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--glow); box-shadow: 0 0 8px var(--glow);
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .sync[disabled]::before { animation: none; } }
 .range {
   min-height: 44px; padding: 0 16px; border: 1px solid #3A2E25; border-radius: 6px;
   background: transparent; color: var(--muted); font: 500 13px var(--mono);
@@ -170,6 +187,8 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
   .tubes-sm { gap: 3px; }
   .tubes-sm .tube { width: 26px; height: 44px; }
   .tubes-sm .tube span { font-size: 34px; }
+  .controls { width: 100%; }
+  .sync { width: 100%; justify-content: center; }
   .ranges { width: 100%; }
   .range { flex: 1 1 0; padding: 0 8px; }
 }
