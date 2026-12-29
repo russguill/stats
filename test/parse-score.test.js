@@ -111,3 +111,35 @@ test('scoreDays: today is compared against a pro-rated baseline', () => {
   assert.ok(midday[10].pillars.movement > full[10].pillars.movement);
   assert.equal(midday[10].pillars.movement, 75);
 });
+
+// Shapes taken from real Personal API responses (field names only, sample values).
+test('real dailysummaries shape: data[] with movement, calories, heartRate blocks', () => {
+  const map = parseDailySummaries({ data: [{
+    calendarDate: '2026-12-26',
+    movement: { steps: { goal: 7000, value: 9737 }, floorsAscended: { goal: 25, value: 32 } },
+    calories: { burnedResting: 2411, burnedActive: 596, burnedTotal: 3007 },
+    heartRate: { minValue: 62, maxValue: 116, restingValue: 66 },
+    intensityMinutes: { goal: 150, moderate: 35, vigorous: 0 },
+    stress: { avgLevel: 46, maxLevel: 99 },
+    bodyBattery: { minValue: 5, maxValue: 35, latestValue: 5 },
+  }] });
+  assert.deepEqual(map['2026-12-26'], {
+    steps: 9737, step_goal: 7000, intensity_min: 35, intensity_goal: 150, active_kcal: 596,
+    resting_hr: 66, stress_avg: 46, bb_high: 35, bb_latest: 5,
+  });
+});
+
+test('real activity shape: training effect comes from the label', () => {
+  const [a] = parseActivities([{ activityId: 25513180494, startTimeLocal: '2026-12-26 10:32:18',
+    duration: 287.66, activityType: { typeKey: 'treadmill_running' }, trainingEffectLabel: 'RECOVERY', averageHR: 104 }]);
+  assert.equal(a.aerobic_te, 1.5);
+});
+
+test('workouts still score after weeks with none', () => {
+  const days = [];
+  for (let i = 1; i <= 25; i++) days.push({ date: `2026-12-${String(i).padStart(2, '0')}`, steps: 5000, workout_load: 0 });
+  days.push({ date: '2026-12-26', steps: 9000, workout_load: 38 });
+  const out = scoreDays(days, { hasActivities: true });
+  assert.ok(out[25].pillars.workouts > 40, `workouts ${out[25].pillars.workouts}`);
+  assert.equal(out[24].pillars.workouts, 0);
+});

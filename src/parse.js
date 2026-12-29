@@ -106,10 +106,10 @@ export function parseDailySummaries(json, map = {}) {
       step_goal: round(num(rec, ['dailyStepGoal', 'stepGoal', 'totalStepGoal']) ?? num(steps, ['dailyStepGoal', 'goal'])),
       intensity_min: round(intensityMin),
       intensity_goal: round(num(intensity, ['intensityMinutesGoal', 'weeklyIntensityMinutesGoal', 'weeklyGoal', 'goal'])),
-      active_kcal: round(num(rec, ['activeKilocalories', 'activeCalories'])),
+      active_kcal: round(num(rec, ['activeKilocalories', 'activeCalories', 'burnedActive'])),
       resting_hr: round(num(rec, ['restingHeartRate']) ?? num(hr, ['restingHeartRate', 'restingValue', 'resting'])),
       stress_avg: round(num(rec, ['averageStressLevel', 'avgStressLevel']) ??
-        num(stress, ['averageStressLevel', 'avgStressLevel', 'overallStressLevel', 'averageStress', 'average', 'avg'])),
+        num(stress, ['averageStressLevel', 'avgStressLevel', 'overallStressLevel', 'avgLevel', 'averageStress', 'average', 'avg'])),
       bb_high: round(num(rec, ['bodyBatteryHighestValue']) ?? num(bb, ['bodyBatteryHighestValue', 'highestValue', 'highest', 'max', 'maxValue'])),
       bb_latest: round(num(rec, ['bodyBatteryMostRecentValue']) ?? num(bb, ['bodyBatteryMostRecentValue', 'mostRecentValue', 'mostRecent', 'latestValue', 'endOfDayValue'])),
     });
@@ -187,6 +187,19 @@ export function parseHeartRate(json, date, map = {}) {
   return map;
 }
 
+// The Personal API sends a training effect label instead of the 0-5 number.
+// These are the midpoints of Garmin's ranges for each label.
+const TE_BY_LABEL = {
+  RECOVERY: 1.5, BASE: 2.5, AEROBIC_BASE: 2.5, TEMPO: 3.3, LACTATE_THRESHOLD: 3.8, THRESHOLD: 3.8,
+  VO2MAX: 4.2, ANAEROBIC_CAPACITY: 4.2, ANAEROBIC: 4.2, SPRINT: 4.2,
+};
+
+function trainingEffect(a) {
+  if (isNum(a.aerobicTrainingEffect)) return a.aerobicTrainingEffect;
+  const label = String(a.trainingEffectLabel || '').toUpperCase();
+  return TE_BY_LABEL[label] ?? null;
+}
+
 export function parseActivities(json) {
   const list = Array.isArray(json) ? json : (json && (json.activityList || json.activities)) || [];
   const out = [];
@@ -201,7 +214,7 @@ export function parseActivities(json) {
       name: a.activityName || null,
       type: (a.activityType && (a.activityType.typeKey || a.activityType.typeId)) || null,
       duration_s: isNum(a.duration) ? a.duration : isNum(a.movingDuration) ? a.movingDuration : 0,
-      aerobic_te: isNum(a.aerobicTrainingEffect) ? a.aerobicTrainingEffect : null,
+      aerobic_te: trainingEffect(a),
       anaerobic_te: isNum(a.anaerobicTrainingEffect) ? a.anaerobicTrainingEffect : null,
       avg_hr: isNum(a.averageHR) ? a.averageHR : null,
     });

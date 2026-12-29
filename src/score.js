@@ -14,7 +14,14 @@ const DEFAULTS = {
   resting_hr: 60,
   stress_avg: 35,
   hrv_avg: 45,
-  load7: 300,
+  load7: 120,
+};
+
+// The lowest the workout baseline can go: about one easy 30-minute session a week.
+// Without a floor, weeks of no workouts make the baseline zero, and then no workout
+// could ever score.
+const MIN_BASELINE = {
+  load7: 45,
 };
 
 const HRV_STATUS = { BALANCED: 85, UNBALANCED: 60, LOW: 40, POOR: 25 };
@@ -67,7 +74,7 @@ export function scoreDays(days, opts = {}) {
 
     // Rolling 7-day workout load ending on this day.
     const load7 = days.slice(Math.max(0, i - 6), i + 1).reduce((s, p) => s + (p.workout_load || 0), 0);
-    const load7Base = median(load7s.slice(-30)) ?? DEFAULTS.load7;
+    const load7Base = Math.max(median(load7s.slice(-30)) ?? DEFAULTS.load7, MIN_BASELINE.load7);
     load7s.push(load7);
 
     const share = d.date === today ? Math.max(0.2, Math.min(1, dayFraction)) : 1;
