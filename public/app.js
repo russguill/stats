@@ -217,13 +217,23 @@
     const a = (key) => (single ? last[key] : avg(period.map((d) => d[key])));
     const per = single ? 'today' : 'avg/day';
 
-    // This week (Monday on), ending on the latest day.
+    // Today view: this week so far (Garmin weeks start Monday).
+    // 7- and 30-day views: every day in the selected range.
     const ws = weekStart(last.date);
-    const week = days.filter((d) => d.date >= ws && d.date <= last.date);
-    const weekIntensity = sum(week.map((d) => d.intensity_min));
+    const span = single ? days.filter((d) => d.date >= ws && d.date <= last.date) : period;
+    const spanUnit = single ? 'this week' : `last ${range} days`;
+    const weekIntensity = sum(span.map((d) => d.intensity_min));
     const intensityGoal = [...days].reverse().find((d) => isNum(d.intensity_goal))?.intensity_goal || 150;
-    const weekWorkouts = sum(week.map((d) => d.workout_count));
-    const weekWorkoutMin = Math.round(sum(week.map((d) => d.workout_seconds)) / 60);
+    const weekWorkouts = sum(span.map((d) => d.workout_count));
+    const weekWorkoutMin = Math.round(sum(span.map((d) => d.workout_seconds)) / 60);
+    let intensityNote;
+    if (range === '30') {
+      intensityNote = `About ${Math.round((weekIntensity / period.length) * 7)} a week (goal ${intensityGoal})`;
+    } else if (weekIntensity >= intensityGoal) {
+      intensityNote = `Weekly goal of ${intensityGoal} met`;
+    } else {
+      intensityNote = `${intensityGoal - weekIntensity} to go for ${intensityGoal}`;
+    }
 
     const prior = days.slice(Math.max(0, days.indexOf(period[0]) - 30), days.indexOf(period[0]));
     const rhr = round(a('resting_hr'));
@@ -244,10 +254,9 @@
     const tiles = [
       tile('Steps', isNum(steps) ? fmt(steps) : '--', per,
         isNum(steps) && isNum(goal) && goal > 0 ? `${Math.round((steps / goal) * 100)}% of ${fmt(goal)} goal` : '', 5),
-      tile('Intensity minutes', fmt(weekIntensity), 'this week',
-        weekIntensity >= intensityGoal ? `Weekly goal of ${intensityGoal} met` : `${intensityGoal - weekIntensity} to go for ${intensityGoal}`, 3),
-      tile('Workouts', String(weekWorkouts), 'this week',
-        weekWorkouts ? `${weekWorkoutMin} min total` : 'None logged yet this week', 2),
+      tile('Intensity minutes', fmt(weekIntensity), spanUnit, intensityNote, 3),
+      tile('Workouts', String(weekWorkouts), spanUnit,
+        weekWorkouts ? `${weekWorkoutMin} min total` : `None logged ${spanUnit}`, 2),
       tile('Sleep score', isNum(sleep) ? String(sleep) : '--', sleepWord(sleep),
         single ? hm(last.sleep_seconds) : `${range}-day average`),
       tile('HRV', isNum(hrv) ? String(hrv) : '--', 'ms', single ? titleCase(last.hrv_status) : `${range}-day average`),
