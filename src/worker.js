@@ -1,0 +1,241 @@
+import { Garmin } from './garmin.js';
+import { isAllowed } from './access.js';
+import { scoreDays, activityLoad, WEIGHTS } from './score.js';
+import {
+  ensureSchema, getState, setStateStmt, rawStmt, dayUpsertStmts, activityUpsertStmts, runBatches,
+} from './db.js';
+import {
+  parseDailySummaries, parseSleep, parseHrv, parseStress, parseBodyBattery, parseHeartRate,
+  parseActivities, keyPaths,
+} from './parse.js';
+
+const BACKFILL_CHUNK_DAYS = 14;
+const BACKFILL_MAX_DAYS = 365;
+
+// ---------- dates ----------
+
+function localParts(tz) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')), minute: Number(get('minute')) };
+}
+
+function addDays(date, n) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// ---------- sync ----------
+
+async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false } = {}) {
+  const map = {};
+  const errors = [];
+  const raw = [];
+  let activities = [];
+
+  const steps = [
+    ['dailysummaries', () => g.dailySummaries(from, to), (j) => parseDailySummaries(j, map)],
+    ['bodybattery', () => g.bodyBattery(from, to), (j) => parseBodyBattery(j, map)],
+    ['stress', () => g.stress(from, to), (j) => parseStress(j, map)],
+    ['sleep', () => g.sleepSummaries(from, to), (j) => parseSleep(j, map)],
+    ['hrv', () => g.hrv(from, to), (j) => parseHrv(j, map)],
+    ['activities', () => g.activities(from, to), (j) => { activities = parseActivities(j); }],
+    ...heartRateDates.map((d) => [`heartrate`, () => g.heartRate(d), (j) => parseHeartRate(j, d, map)]),
+  ];
+
+  // One request at a time keeps us well inside Garmin's rate limits.
+  for (const [name, call, parse] of steps) {
+    try {
+      const json = await call();
+      if (json != null) {
+        parse(json);
+        if (keepRaw) raw.push([name, json]);
+      }
+    } catch (err) {
+      errors.push(`${name}: ${err.message}`);
+      if (err.status === 401 || err.status === 403 || err.status === 0) break; // key problem: stop early
+    }
+  }
+  return { map, activities, errors, raw };
+}
+
+export async function runSync(env, { forceBackfill = false } = {}) {
+  const db = env.DB;
+  await ensureSchema(db);
+  const g = new Garmin(env);
+  const now = localParts(env.TIMEZONE);
+  const today = now.date;
+
+  // 1. The last few days, every run (Garmin fills in sleep and stress late).
+  const recent = await fetchWindow(g, addDays(today, -3), today, {
+    heartRateDates: [addDays(today, -1), today],
+    keepRaw: true,
+  });
+  const errors = [...recent.errors];
+  const dayMap = recent.map;
+  let activities = recent.activities;
+
+  // 2. One chunk of history per run, walking backward until a year is loaded.
+  const done = (await getState(db, 'backfill_done')) === '1' && !forceBackfill;
+  let cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
+  const state = [];
+  if (!done && !errors.length) {
+    const from = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
+    const chunk = await fetchWindow(g, from, cursor);
+    errors.push(...chunk.errors);
+    for (const [date, fields] of Object.entries(chunk.map)) dayMap[date] = { ...fields, ...(dayMap[date] || {}) };
+    activities = activities.concat(chunk.activities);
+    if (!chunk.errors.length) {
+      const reachedLimit = from <= addDays(today, -BACKFILL_MAX_DAYS);
+      const empty = Object.keys(chunk.map).length === 0 && from < addDays(today, -60);
+      cursor = addDays(from, -1);
+      state.push(setStateStmt(db, 'backfill_to', cursor));
+      if (reachedLimit || empty) state.push(setStateStmt(db, 'backfill_done', '1'));
+    }
+  }
+
+  // 3. Save what came back.
+  await runBatches(db, [
+    ...dayUpsertStmts(db, dayMap),
+    ...activityUpsertStmts(db, activities),
+    ...recent.raw.map(([name, json]) => rawStmt(db, name, json)),
+    ...state,
+  ]);
+
+  // 4. Recalculate workouts and scores for every stored day.
+  await rescoreAll(env, now);
+
+  await db.batch([
+    setStateStmt(db, 'last_sync', new Date().toISOString()),
+    setStateStmt(db, 'last_errors', JSON.stringify(errors)),
+    setStateStmt(db, 'last_calls', g.calls),
+  ]);
+  return { ok: errors.length === 0, errors, days: Object.keys(dayMap).length, activities: activities.length, calls: g.calls };
+}
+
+async function rescoreAll(env, now) {
+  const db = env.DB;
+  const { results: days } = await db.prepare('SELECT * FROM days ORDER BY date').all();
+  const { results: acts } = await db.prepare('SELECT date, duration_s, aerobic_te FROM activities').all();
+
+  const perDay = {};
+  for (const a of acts) {
+    const d = (perDay[a.date] ||= { count: 0, seconds: 0, load: 0 });
+    d.count++;
+    d.seconds += a.duration_s || 0;
+    d.load += activityLoad(a);
+  }
+
+  const before = days.map((d) => [d.workout_count, d.workout_seconds, d.workout_load, d.pillars, d.score].join('|'));
+  for (const d of days) {
+    const w = perDay[d.date];
+    d.workout_count = w ? w.count : 0;
+    d.workout_seconds = w ? Math.round(w.seconds) : 0;
+    d.workout_load = w ? Math.round(w.load) : 0;
+  }
+
+  const scored = scoreDays(days, {
+    today: now.date,
+    dayFraction: (now.hour + now.minute / 60) / 24,
+    hasActivities: acts.length > 0,
+  });
+
+  // Only write rows whose numbers changed, to stay far below D1's free write limits.
+  const stamp = new Date().toISOString();
+  const stmts = [];
+  scored.forEach((s, i) => {
+    const d = days[i];
+    const pillars = JSON.stringify(s.pillars);
+    const after = [d.workout_count, d.workout_seconds, d.workout_load, pillars, s.score].join('|');
+    if (after === before[i]) return;
+    stmts.push(
+      db.prepare(
+        'UPDATE days SET workout_count = ?, workout_seconds = ?, workout_load = ?, pillars = ?, score = ?, updated_at = ? WHERE date = ?'
+      ).bind(d.workout_count, d.workout_seconds, d.workout_load, pillars, s.score, stamp, d.date)
+    );
+  });
+  await runBatches(db, stmts, 100);
+}
+
+// ---------- HTTP ----------
+
+const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  'X-Robots-Tag': 'noindex, nofollow',
+  'Cache-Control': 'no-store',
+};
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...SECURITY_HEADERS },
+  });
+}
+
+async function apiDays(env, url) {
+  await ensureSchema(env.DB);
+  const n = Math.min(Math.max(Number(url.searchParams.get('n')) || 60, 1), 400);
+  const { results } = await env.DB.prepare('SELECT * FROM days ORDER BY date DESC LIMIT ?').bind(n).all();
+  const days = results.reverse().map((d) => ({ ...d, pillars: d.pillars ? JSON.parse(d.pillars) : null }));
+  const [lastSync, lastErrors, backfillDone, backfillTo] = await Promise.all([
+    getState(env.DB, 'last_sync'), getState(env.DB, 'last_errors'),
+    getState(env.DB, 'backfill_done'), getState(env.DB, 'backfill_to'),
+  ]);
+  return json({
+    today: localParts(env.TIMEZONE).date,
+    weights: WEIGHTS,
+    lastSync,
+    errors: lastErrors ? JSON.parse(lastErrors) : [],
+    backfill: { done: backfillDone === '1', reachedBackTo: backfillTo },
+    days,
+  });
+}
+
+async function apiDebug(env) {
+  await ensureSchema(env.DB);
+  const { results } = await env.DB.prepare('SELECT endpoint, fetched_at, body FROM raw ORDER BY endpoint').all();
+  return json(results.map((r) => {
+    let parsed = null;
+    try { parsed = JSON.parse(r.body); } catch { /* trimmed or not JSON */ }
+    return { endpoint: r.endpoint, fetched_at: r.fetched_at, fields: parsed ? keyPaths(parsed) : ['(not JSON)'] };
+  }));
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    if (!(await isAllowed(request, env))) return json({ error: 'Not signed in' }, 403);
+
+    try {
+      if (url.pathname === '/api/days' && request.method === 'GET') return await apiDays(env, url);
+      if (url.pathname === '/api/debug' && request.method === 'GET') return await apiDebug(env);
+      if (url.pathname === '/api/sync' && request.method === 'POST') {
+        return json(await runSync(env, { forceBackfill: url.searchParams.get('backfill') === '1' }));
+      }
+      return json({ error: 'Not found' }, 404);
+    } catch (err) {
+      console.error(err);
+      return json({ error: 'Something went wrong', detail: String(err.message || err) }, 500);
+    }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      runSync(env).then(
+        (r) => console.log('sync', JSON.stringify(r)),
+        (err) => console.error('sync failed', err)
+      )
+    );
+  },
+};

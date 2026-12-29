@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0A0806">
+<title>Activity · stats.russguill.com</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@200;300&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="/styles.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main class="wrap">
+
+  <header class="top">
+    <div class="title">
+      <p class="eyebrow">stats.russguill.com</p>
+      <h1 id="heading">Loading…</h1>
+    </div>
+    <div class="ranges" role="group" aria-label="Time range">
+      <button type="button" class="range" data-range="today" aria-pressed="true">Today</button>
+      <button type="button" class="range" data-range="7" aria-pressed="false">7 days</button>
+      <button type="button" class="range" data-range="30" aria-pressed="false">30 days</button>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status" hidden></p>
+
+  <section class="row">
+    <div class="card score-card">
+      <p class="label">Overall Activity</p>
+      <div id="score-tubes" class="tubes tubes-lg" role="img" aria-label="Overall Activity score"></div>
+      <p id="score-note" class="note"></p>
+    </div>
+
+    <div class="card pillars-card">
+      <div class="card-head">
+        <p class="label" id="pillars-title">What went into today’s score</p>
+        <p class="muted small">score × weight</p>
+      </div>
+      <div id="pillars" class="pillars"></div>
+    </div>
+  </section>
+
+  <section class="card trend-card">
+    <div class="card-head">
+      <p class="label">Last 30 days</p>
+      <p id="trend-meta" class="muted small"></p>
+    </div>
+    <div id="trend" class="trend" role="img" aria-label="Daily Overall Activity score for the last 30 days"></div>
+    <div class="axis"><span id="axis-start"></span><span id="axis-mid"></span><span>Today</span></div>
+  </section>
+
+  <section id="tiles" class="tiles"></section>
+
+  <footer class="foot">
+    <div class="how">
+      <h2 class="label">How the score works</h2>
+      <p>Each pillar gets a 0–100 score against your own 30-day baseline: matching it scores 75, and 25% above it scores 100. Movement and Recovery count for 30% each, Workouts for 25%, and Energy &amp; stress for 15%. Workouts uses a rolling 7-day load, so a rest day after good sleep can still score well.</p>
+    </div>
+    <p id="sync" class="muted small"></p>
+  </footer>
+
+</main>
+</body>
+</html>

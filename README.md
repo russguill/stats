@@ -1,0 +1,68 @@
+# stats.russguill.com
+
+A private dashboard for Garmin watch data, built around one Overall Activity score.
+
+It runs entirely on Cloudflare's free tier:
+
+- **Worker** (`src/`): serves the page, answers `/api/*`, and runs an hourly job that pulls data from the Garmin Connect Personal API.
+- **D1 database** (`stats-db`): one row per day, plus workouts. Tables are created automatically on the first run.
+- **Static page** (`public/`): the nixie tube dashboard. No inline scripts or styles, so the Content-Security-Policy stays strict.
+- **Cloudflare Access**: only your email can get in.
+
+## How the score works
+
+Each pillar is scored 0–100 against your own baseline (the median of the previous 30 days). Matching the baseline scores 75, 25% above it scores 100, and 25% below it scores 50.
+
+| Pillar | Weight | Inputs |
+| --- | --- | --- |
+| Movement | 30% | Steps, intensity minutes, active calories |
+| Workouts | 25% | Rolling 7-day load (minutes × aerobic training effect) |
+| Recovery | 30% | Sleep score, HRV status, resting heart rate |
+| Energy & stress | 15% | Highest Body Battery, average stress |
+
+If a pillar has no data for a day, the other weights are rescaled. Today's running totals (steps, intensity minutes, calories) are compared against a baseline pro-rated for the time of day, so the score isn't low every morning. Weights and the scoring curve are in `src/score.js`.
+
+## Setup (all in the Cloudflare dashboard)
+
+1. **Worker from GitHub.** Workers & Pages → Create → Import a repository → `russguill/stats`.
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+   - Preview builds: off
+   - Protect with Cloudflare Access: on, scope **All traffic**, policy allowing only your email
+2. **Database.** `stats-db` already exists, and its ID is in `wrangler.jsonc`. Nothing to apply by hand.
+3. **Custom domain.** `wrangler.jsonc` attaches `stats.russguill.com` on deploy. If the deploy complains, add it under the Worker's Settings → Domains & Routes.
+4. **Garmin key.** Garmin Connect (web) → Settings → Personal API Key → Create. Then, on the Worker: Settings → Variables and Secrets → Add → type **Secret**, name `GARMIN_API_KEY`, paste the key.
+5. **One-time PIN.** Zero Trust → Integrations → Identity providers → make sure One-time PIN is added, so Access can email you a code.
+
+The first sync runs at the top of the next hour. Each hourly run also loads two more weeks of history, until a full year is in.
+
+### Optional: stricter sign-in check
+
+Access already blocks everyone else. For a second check inside the Worker, set two variables (Settings → Variables and Secrets, type Text):
+
+- `ACCESS_TEAM_DOMAIN`: your team domain, like `yourteam.cloudflareaccess.com`
+- `ACCESS_AUD`: the Application Audience (AUD) tag from the Access application
+
+## Useful pages (signed in)
+
+- `/api/days?n=60`: the stored days as JSON
+- `/api/debug`: the field names Garmin sent in the latest response from each endpoint, for tuning `src/parse.js`
+
+To pull data right away instead of waiting for the hour, open the browser console on the dashboard and run:
+
+```js
+fetch('/api/sync', { method: 'POST' }).then((r) => r.json()).then(console.log)
+```
+
+## Garmin key expiry
+
+Personal API keys expire after the period you pick (30 days to a year). When it runs out, the page shows a sync error. Create a new key and replace the `GARMIN_API_KEY` secret.
+
+## Local testing
+
+```sh
+npm install
+echo "LOCAL_DEV=1" > .dev.vars   # skips the Access check locally; never deployed
+npm test
+npx wrangler dev
+```
