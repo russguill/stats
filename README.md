@@ -4,7 +4,7 @@ A private dashboard for Garmin watch data, built around one Overall Activity sco
 
 It runs entirely on Cloudflare's free tier:
 
-- **Worker** (`src/`): serves the page, answers `/api/*`, and runs an hourly job that pulls data from the Garmin Connect Personal API.
+- **Worker** (`src/`): serves the page, answers `/api/*`, and runs two hourly jobs that pull data from the Garmin Connect Personal API (new data at :00, history at :30).
 - **D1 database** (`stats-db`): one row per day, plus workouts. Tables are created automatically on the first run.
 - **Static page** (`public/`): the nixie tube dashboard. No inline scripts or styles, so the Content-Security-Policy stays strict.
 - **Cloudflare Access**: only your email can get in.
@@ -34,7 +34,7 @@ If a pillar has no data for a day, the other weights are rescaled. Today's runni
 4. **Garmin key.** Garmin Connect (web) → Settings → Personal API Key → Create. Then, on the Worker: Settings → Variables and Secrets → Add → type **Secret**, name `GARMIN_API_KEY`, paste the key.
 5. **One-time PIN.** Zero Trust → Integrations → Identity providers → make sure One-time PIN is added, so Access can email you a code.
 
-The first sync runs at the top of the next hour. Each hourly run also loads one more week of history, until a full year is in (about two days).
+The first sync runs at the top of the next hour. A second job at half past each hour loads one more week of history, until a full year is in (about two days). Splitting the two keeps CPU time per run low.
 
 ### Optional: stricter sign-in check
 

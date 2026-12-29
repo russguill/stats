@@ -27,10 +27,11 @@
     }
   ],
 
-  // Pull new data from Garmin at the top of every hour.
-  // Each run also backfills one chunk of history until a year is loaded.
+  // Top of the hour: pull the newest days and rescore.
+  // Half past: load one more week of history, until a year is in.
+  // Splitting them keeps each run's CPU time low.
   "triggers": {
-    "crons": ["0 * * * *"]
+    "crons": ["0 * * * *", "30 * * * *"]
   },
 
   "vars": {

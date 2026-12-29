@@ -5,8 +5,7 @@ import {
   ensureSchema, getState, setStateStmt, rawStmt, dayUpsertStmts, activityUpsertStmts, runBatches,
 } from './db.js';
 import {
-  parseDailySummaries, parseSleep, parseHrv, parseStress, parseBodyBattery, parseHeartRate,
-  parseActivities, keyPaths,
+  parseDailySummaries, parseSleep, parseHrv, parseActivities, keyPaths,
 } from './parse.js';
 
 const BACKFILL_CHUNK_DAYS = 7;
@@ -37,7 +36,10 @@ function addDays(date, n) {
 
 // ---------- sync ----------
 
-async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false } = {}) {
+// Garmin's daily summary already carries steps, intensity minutes, calories,
+// resting heart rate, stress, and Body Battery, so the separate stress, Body Battery,
+// and heart rate endpoints (whose minute-by-minute arrays are slow to read) are skipped.
+async function fetchWindow(g, from, to, { keepRaw = false } = {}) {
   const map = {};
   const errors = [];
   const raw = [];
@@ -45,12 +47,9 @@ async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false }
 
   const steps = [
     ['dailysummaries', () => g.dailySummaries(from, to), (j) => parseDailySummaries(j, map)],
-    ['bodybattery', () => g.bodyBattery(from, to), (j) => parseBodyBattery(j, map)],
-    ['stress', () => g.stress(from, to), (j) => parseStress(j, map)],
     ['sleep', () => g.sleepSummaries(from, to), (j) => parseSleep(j, map)],
     ['hrv', () => g.hrv(from, to), (j) => parseHrv(j, map)],
     ['activities', () => g.activities(from, to), (j) => { activities = parseActivities(j); }],
-    ...heartRateDates.map((d) => [`heartrate`, () => g.heartRate(d), (j) => parseHeartRate(j, d, map)]),
   ];
 
   // One request at a time keeps us well inside Garmin's rate limits.
@@ -59,7 +58,7 @@ async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false }
       const json = await call();
       if (json != null) {
         parse(json);
-        if (keepRaw) raw.push([name, keyPaths(json)]); // field names only, to keep CPU and storage low
+        if (keepRaw) raw.push([name, keyPaths(json)]); // field names only, for /api/debug
       }
     } catch (err) {
       errors.push(`${name}: ${err.message}`);
@@ -69,67 +68,74 @@ async function fetchWindow(g, from, to, { heartRateDates = [], keepRaw = false }
   return { map, activities, errors, raw };
 }
 
-export async function runSync(env, { forceBackfill = false } = {}) {
+async function save(db, dayMap, activities, extra = []) {
+  await runBatches(db, [...dayUpsertStmts(db, dayMap), ...activityUpsertStmts(db, activities), ...extra]);
+}
+
+async function finish(db, g, errors, key = 'last_sync') {
+  await db.batch([
+    setStateStmt(db, key, new Date().toISOString()),
+    setStateStmt(db, `${key}_errors`, JSON.stringify(errors)),
+    setStateStmt(db, `${key}_calls`, g.calls),
+  ]);
+}
+
+/**
+ * The newest few days (Garmin fills in sleep and stress late). Runs at the top of
+ * every hour and when you tap Sync now.
+ */
+export async function syncRecent(env, { keepRaw = false } = {}) {
   const db = env.DB;
   await ensureSchema(db);
   const g = new Garmin(env);
   const now = localParts(env.TIMEZONE);
   const today = now.date;
 
-  // 1. The last few days, every run (Garmin fills in sleep and stress late).
-  const recent = await fetchWindow(g, addDays(today, -3), today, {
-    heartRateDates: [addDays(today, -1), today],
-    keepRaw: true,
-  });
-  const errors = [...recent.errors];
-  const dayMap = recent.map;
-  let activities = recent.activities;
+  const recent = await fetchWindow(g, addDays(today, -3), today, { keepRaw });
+  await save(db, recent.map, recent.activities, recent.raw.map(([name, fields]) => rawStmt(db, name, fields)));
 
-  // 2. One chunk of history per run, walking backward until a year is loaded.
-  const done = (await getState(db, 'backfill_done')) === '1' && !forceBackfill;
-  let cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
-  const state = [];
-  let backfilled = null;
-  if (!done && !errors.length) {
-    const from = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
-    backfilled = { from, to: cursor };
-    const chunk = await fetchWindow(g, from, cursor);
-    errors.push(...chunk.errors);
-    for (const [date, fields] of Object.entries(chunk.map)) dayMap[date] = { ...fields, ...(dayMap[date] || {}) };
-    activities = activities.concat(chunk.activities);
-    if (!chunk.errors.length) {
-      const reachedLimit = from <= addDays(today, -BACKFILL_MAX_DAYS);
-      const empty = Object.keys(chunk.map).length === 0 && from < addDays(today, -60);
-      cursor = addDays(from, -1);
-      state.push(setStateStmt(db, 'backfill_to', cursor));
-      if (reachedLimit || empty) state.push(setStateStmt(db, 'backfill_done', '1'));
-    }
-  }
-
-  // 3. Save what came back.
-  await runBatches(db, [
-    ...dayUpsertStmts(db, dayMap),
-    ...activityUpsertStmts(db, activities),
-    ...recent.raw.map(([name, json]) => rawStmt(db, name, json)),
-    ...state,
-  ]);
-
-  // 4. Recalculate workouts and scores: the recent days, plus any history just loaded
-  //    and the newer days whose baselines it feeds into.
   const hasActivities = !!(await db.prepare('SELECT 1 AS x FROM activities LIMIT 1').first());
   await rescoreRange(env, now, addDays(today, -(RESCORE_DAYS - 1)), today, hasActivities);
-  if (backfilled) {
-    const to = addDays(backfilled.to, CONTEXT_DAYS);
-    const recentStart = addDays(today, -(RESCORE_DAYS - 1));
-    await rescoreRange(env, now, backfilled.from, to < recentStart ? to : addDays(recentStart, -1), hasActivities);
-  }
+  await finish(db, g, recent.errors);
+  return {
+    ok: recent.errors.length === 0, errors: recent.errors,
+    days: Object.keys(recent.map).length, activities: recent.activities.length, calls: g.calls,
+  };
+}
 
-  await db.batch([
-    setStateStmt(db, 'last_sync', new Date().toISOString()),
-    setStateStmt(db, 'last_errors', JSON.stringify(errors)),
-    setStateStmt(db, 'last_calls', g.calls),
-  ]);
-  return { ok: errors.length === 0, errors, days: Object.keys(dayMap).length, activities: activities.length, calls: g.calls };
+/**
+ * One week of history, walking backward until a year is loaded. Runs at half past
+ * every hour, in its own run, so neither job uses much CPU time.
+ */
+export async function syncBackfill(env, { force = false } = {}) {
+  const db = env.DB;
+  await ensureSchema(db);
+  if ((await getState(db, 'backfill_done')) === '1' && !force) return { ok: true, skipped: 'history already loaded' };
+
+  const g = new Garmin(env);
+  const now = localParts(env.TIMEZONE);
+  const today = now.date;
+  const cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
+  const from = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
+
+  const chunk = await fetchWindow(g, from, cursor);
+  const state = [];
+  if (!chunk.errors.length) {
+    const reachedLimit = from <= addDays(today, -BACKFILL_MAX_DAYS);
+    const empty = Object.keys(chunk.map).length === 0 && from < addDays(today, -60);
+    state.push(setStateStmt(db, 'backfill_to', addDays(from, -1)));
+    if (reachedLimit || empty) state.push(setStateStmt(db, 'backfill_done', '1'));
+  }
+  await save(db, chunk.map, chunk.activities, state);
+
+  // Score the new days and the newer days whose baselines they feed into,
+  // stopping where the hourly recent sync takes over.
+  const hasActivities = !!(await db.prepare('SELECT 1 AS x FROM activities LIMIT 1').first());
+  const recentStart = addDays(today, -(RESCORE_DAYS - 1));
+  const to = addDays(cursor, CONTEXT_DAYS);
+  await rescoreRange(env, now, from, to < recentStart ? to : addDays(recentStart, -1), hasActivities);
+  await finish(db, g, chunk.errors, 'last_backfill');
+  return { ok: chunk.errors.length === 0, errors: chunk.errors, from, to: cursor, calls: g.calls };
 }
 
 // Rescore the days from `from` to `to`, loading earlier days only as baseline context.
@@ -209,7 +215,7 @@ async function apiDays(env, url) {
   const { results } = await env.DB.prepare('SELECT * FROM days ORDER BY date DESC LIMIT ?').bind(n).all();
   const days = results.reverse().map((d) => ({ ...d, pillars: d.pillars ? JSON.parse(d.pillars) : null }));
   const [lastSync, lastErrors, backfillDone, backfillTo] = await Promise.all([
-    getState(env.DB, 'last_sync'), getState(env.DB, 'last_errors'),
+    getState(env.DB, 'last_sync'), getState(env.DB, 'last_sync_errors'),
     getState(env.DB, 'backfill_done'), getState(env.DB, 'backfill_to'),
   ]);
   return json({
@@ -254,7 +260,8 @@ export default {
           return json({ error: 'Synced a moment ago. Try again in a couple of minutes.' }, 429);
         }
         await env.DB.batch([setStateStmt(env.DB, 'last_manual_sync', Date.now())]);
-        return json(await runSync(env, { forceBackfill: url.searchParams.get('backfill') === '1' }));
+        if (url.searchParams.get('backfill') === '1') return json(await syncBackfill(env, { force: true }));
+        return json(await syncRecent(env, { keepRaw: true }));
       }
       return json({ error: 'Not found' }, 404);
     } catch (err) {
@@ -264,9 +271,14 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    // Two schedules in wrangler.jsonc: ":00" pulls recent days, ":30" loads history.
+    const backfill = event.cron === '30 * * * *';
+    // Refresh the debug field list once a day, on the midnight run.
+    const keepRaw = !backfill && localParts(env.TIMEZONE).hour === 0;
+    const job = backfill ? syncBackfill(env) : syncRecent(env, { keepRaw });
     ctx.waitUntil(
-      runSync(env).then(
-        (r) => console.log('sync', JSON.stringify(r)),
+      job.then(
+        (r) => console.log(backfill ? 'backfill' : 'sync', JSON.stringify(r)),
         (err) => console.error('sync failed', err)
       )
     );

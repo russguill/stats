@@ -114,7 +114,7 @@ export class Garmin {
   }
   activities(from, to) {
     return this.get('/activitylist-service/activities/search/activities', {
-      start: 0, limit: 100, startDate: from, endDate: to,
+      start: 0, limit: 25, startDate: from, endDate: to,
     });
   }
 }
