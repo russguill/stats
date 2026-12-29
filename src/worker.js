@@ -116,12 +116,19 @@ export async function syncBackfill(env, { force = false } = {}) {
   const now = localParts(env.TIMEZONE);
   const today = now.date;
   const cursor = (await getState(db, 'backfill_to')) || addDays(today, -4);
-  const from = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
+  // Stop at HISTORY_START (a date in wrangler.jsonc), or a year back if it isn't set.
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(env.HISTORY_START || '') ? env.HISTORY_START : addDays(today, -BACKFILL_MAX_DAYS);
+  if (cursor < start) {
+    await db.batch([setStateStmt(db, 'backfill_done', '1')]);
+    return { ok: true, skipped: `history already loaded back to ${start}` };
+  }
+  const earliest = addDays(cursor, -(BACKFILL_CHUNK_DAYS - 1));
+  const from = earliest < start ? start : earliest;
 
   const chunk = await fetchWindow(g, from, cursor);
   const state = [];
   if (!chunk.errors.length) {
-    const reachedLimit = from <= addDays(today, -BACKFILL_MAX_DAYS);
+    const reachedLimit = from <= start;
     const empty = Object.keys(chunk.map).length === 0 && from < addDays(today, -60);
     state.push(setStateStmt(db, 'backfill_to', addDays(from, -1)));
     if (reachedLimit || empty) state.push(setStateStmt(db, 'backfill_done', '1'));

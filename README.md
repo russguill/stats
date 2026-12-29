@@ -34,7 +34,7 @@ If a pillar has no data for a day, the other weights are rescaled. Today's runni
 4. **Garmin key.** Garmin Connect (web) → Settings → Personal API Key → Create. Then, on the Worker: Settings → Variables and Secrets → Add → type **Secret**, name `GARMIN_API_KEY`, paste the key.
 5. **One-time PIN.** Zero Trust → Integrations → Identity providers → make sure One-time PIN is added, so Access can email you a code.
 
-The first sync runs at the top of the next hour. A second job at half past each hour loads one more week of history, until a full year is in (about two days). Splitting the two keeps CPU time per run low.
+The first sync runs at the top of the next hour. A second job at half past each hour loads one more week of history, back to `HISTORY_START` in `wrangler.jsonc` (Nov 1, 2026). Splitting the two keeps CPU time per run low.
 
 ### Optional: stricter sign-in check
 
