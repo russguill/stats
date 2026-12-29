@@ -152,6 +152,24 @@ export function parseStress(json, map = {}) {
   return map;
 }
 
+// Weigh-ins. Garmin's docs say kilograms, but the live API sends grams,
+// so anything under 1,000 is treated as kilograms and converted.
+export function parseWeight(json, map = {}) {
+  for (const rec of findRecords(json)) {
+    const latest = sub(rec, /^latestWeight$/i) || rec;
+    let w = num(latest, ['weight']);
+    if (isNum(w) && w < 1000) w *= 1000;
+    const fat = num(latest, ['bodyFat']);
+    const bmi = num(latest, ['bmi']);
+    put(map, dateOf(rec) || dateOf(latest), {
+      weight_g: isNum(w) && w > 0 ? Math.round(w) : undefined,
+      body_fat: isNum(fat) && fat > 0 ? Math.round(fat * 10) / 10 : undefined,
+      bmi: isNum(bmi) && bmi > 0 ? Math.round(bmi * 10) / 10 : undefined,
+    });
+  }
+  return map;
+}
+
 // Body Battery levels come as [timestamp, level] or [timestamp, "MEASURED", level, version].
 function batteryLevel(entry) {
   if (isNum(entry)) return entry >= 0 && entry <= 100 ? entry : undefined;

@@ -143,3 +143,17 @@ test('workouts still score after weeks with none', () => {
   assert.ok(out[25].pillars.workouts > 40, `workouts ${out[25].pillars.workouts}`);
   assert.equal(out[24].pillars.workouts, 0);
 });
+
+test('weight range: grams, latest weigh-in per day', async () => {
+  const { parseWeight } = await import('../src/parse.js');
+  const map = parseWeight({
+    dailyWeightSummaries: [
+      { summaryDate: '2026-12-26', numOfWeightEntries: 1,
+        latestWeight: { calendarDate: '2026-12-26', weight: 85275.0, bmi: 26.94, bodyFat: 21.3 } },
+      { summaryDate: '2026-12-20', latestWeight: { calendarDate: '2026-12-20', weight: 86.1 } },
+    ],
+    totalAverage: { weight: 85600 },
+  });
+  assert.deepEqual(map['2026-12-26'], { weight_g: 85275, body_fat: 21.3, bmi: 26.9 });
+  assert.equal(map['2026-12-20'].weight_g, 86100);
+});

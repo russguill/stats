@@ -264,8 +264,51 @@
       tile('Body Battery', isNum(bbNow) ? String(bbNow) : '--', single ? 'now' : 'avg high',
         single && isNum(last.bb_high) ? `High of ${last.bb_high} today` : ''),
       tile('Stress', isNum(stress) ? String(stress) : '--', 'avg', stressWord(stress)),
+      weightTile(period, single),
     ];
     $('tiles').replaceChildren(...tiles);
+  }
+
+  // Weight: latest weigh-in (Today) or the average of weigh-ins in the range,
+  // in pounds, with the change over the previous 30 days.
+  const lb = (g) => g / 453.59237;
+  function weightTile(period, single) {
+    const days = data.days;
+    const last = period[period.length - 1];
+    const upTo = days.filter((d) => d.date <= last.date && isNum(d.weight_g));
+    let value = null;
+    let note = 'No weigh-ins yet';
+    let latest = null;
+    if (single) {
+      latest = upTo[upTo.length - 1] || null;
+      value = latest ? lb(latest.weight_g) : null;
+    } else {
+      const inRange = period.filter((d) => isNum(d.weight_g));
+      value = inRange.length ? avg(inRange.map((d) => lb(d.weight_g))) : null;
+      latest = inRange[inRange.length - 1] || null;
+    }
+    if (latest) {
+      const parts = [`${lb(latest.weight_g).toFixed(1)} lb`];
+      const monthAgo = dateKey(addDaysLocal(last.date, -30));
+      const before = upTo.filter((d) => d.date <= monthAgo).pop() || upTo.find((d) => d.date < latest.date);
+      if (before) {
+        const diff = lb(latest.weight_g) - lb(before.weight_g);
+        parts.push(`${diff > 0 ? '+' : diff < 0 ? '−' : '±'}${Math.abs(diff).toFixed(1)} since ${shortDate(before.date)}`);
+      }
+      if (single && latest.date !== last.date) parts.push(`weighed ${shortDate(latest.date)}`);
+      if (isNum(latest.body_fat)) parts.push(`${latest.body_fat}% body fat`);
+      note = parts.join(' · ');
+    }
+    return tile('Weight', isNum(value) ? String(Math.round(value)) : '--', single ? 'lb' : 'lb avg', note);
+  }
+
+  function addDaysLocal(s, n) {
+    const d = dateObj(s);
+    d.setDate(d.getDate() + n);
+    return d;
+  }
+  function dateKey(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function renderFooter() {

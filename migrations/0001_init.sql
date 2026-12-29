@@ -21,7 +21,10 @@ CREATE TABLE IF NOT EXISTS days (
   workout_load REAL,              -- minutes x training effect, summed
   pillars TEXT,                   -- JSON: movement, workouts, recovery, energy
   score INTEGER,                  -- Overall Activity, 0-100
-  updated_at TEXT
+  updated_at TEXT,
+  weight_g REAL,                  -- latest weigh-in of the day, grams
+  body_fat REAL,                  -- percent
+  bmi REAL
 );
 
 CREATE TABLE IF NOT EXISTS activities (

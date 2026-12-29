@@ -5,7 +5,7 @@ import {
   ensureSchema, getState, setStateStmt, rawStmt, dayUpsertStmts, activityUpsertStmts, runBatches,
 } from './db.js';
 import {
-  parseDailySummaries, parseSleep, parseHrv, parseActivities, keyPaths,
+  parseDailySummaries, parseSleep, parseHrv, parseActivities, parseWeight, keyPaths,
 } from './parse.js';
 
 const BACKFILL_CHUNK_DAYS = 7;
@@ -50,6 +50,7 @@ async function fetchWindow(g, from, to, { keepRaw = false } = {}) {
     ['sleep', () => g.sleepSummaries(from, to), (j) => parseSleep(j, map)],
     ['hrv', () => g.hrv(from, to), (j) => parseHrv(j, map)],
     ['activities', () => g.activities(from, to), (j) => { activities = parseActivities(j); }],
+    ['weight', () => g.weight(from, to), (j) => parseWeight(j, map)],
   ];
 
   // One request at a time keeps us well inside Garmin's rate limits.
@@ -93,6 +94,17 @@ export async function syncRecent(env, { keepRaw = false } = {}) {
 
   const recent = await fetchWindow(g, addDays(today, -3), today, { keepRaw });
   await save(db, recent.map, recent.activities, recent.raw.map(([name, fields]) => rawStmt(db, name, fields)));
+
+  // Weight was added after history loaded, so fetch all of it once.
+  if (!recent.errors.length && (await getState(db, 'weight_history')) !== '1') {
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(env.HISTORY_START || '') ? env.HISTORY_START : addDays(today, -BACKFILL_MAX_DAYS);
+    try {
+      const map = parseWeight(await g.weight(start, addDays(today, -4)));
+      await save(db, map, [], [setStateStmt(db, 'weight_history', '1')]);
+    } catch (err) {
+      recent.errors.push(`weight history: ${err.message}`);
+    }
+  }
 
   const hasActivities = !!(await db.prepare('SELECT 1 AS x FROM activities LIMIT 1').first());
   await rescoreRange(env, now, addDays(today, -(RESCORE_DAYS - 1)), today, hasActivities);

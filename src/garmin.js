@@ -103,6 +103,10 @@ export class Garmin {
   hrv(from, to) {
     return this.get(`/hrv-service/hrv/daily/${from}/${to}`);
   }
+  // Lists only days with a weigh-in, and has no limit on the range.
+  weight(from, to) {
+    return this.get(`/weight-service/weight/range/${from}/${to}`);
+  }
   stress(from, to) {
     return this.get(`/usersummary-service/stats/stress/daily/${from}/${to}`);
   }

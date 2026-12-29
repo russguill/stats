@@ -6,7 +6,8 @@ const SCHEMA = [
     intensity_goal INTEGER, active_kcal INTEGER, resting_hr INTEGER, stress_avg INTEGER,
     bb_high INTEGER, bb_latest INTEGER, sleep_score INTEGER, sleep_seconds INTEGER,
     hrv_avg INTEGER, hrv_status TEXT, workout_count INTEGER, workout_seconds INTEGER,
-    workout_load REAL, pillars TEXT, score INTEGER, updated_at TEXT)`,
+    workout_load REAL, pillars TEXT, score INTEGER, updated_at TEXT,
+    weight_g REAL, body_fat REAL, bmi REAL)`,
   `CREATE TABLE IF NOT EXISTS activities (
     id TEXT PRIMARY KEY, date TEXT, name TEXT, type TEXT, duration_s REAL,
     aerobic_te REAL, anaerobic_te REAL, avg_hr REAL)`,
@@ -18,13 +19,22 @@ const SCHEMA = [
 export const DAY_FIELDS = [
   'steps', 'step_goal', 'intensity_min', 'intensity_goal', 'active_kcal', 'resting_hr',
   'stress_avg', 'bb_high', 'bb_latest', 'sleep_score', 'sleep_seconds', 'hrv_avg', 'hrv_status',
+  'weight_g', 'body_fat', 'bmi',
 ];
+
+// Columns added after the first version. Existing databases get them on the next run.
+const ADDED_COLUMNS = ['weight_g REAL', 'body_fat REAL', 'bmi REAL'];
 
 let schemaReady = false;
 
 export async function ensureSchema(db) {
   if (schemaReady) return;
   await db.batch(SCHEMA.map((sql) => db.prepare(sql)));
+  const { results } = await db.prepare('PRAGMA table_info(days)').all();
+  const have = new Set(results.map((c) => c.name));
+  for (const col of ADDED_COLUMNS) {
+    if (!have.has(col.split(' ')[0])) await db.prepare(`ALTER TABLE days ADD COLUMN ${col}`).run();
+  }
   schemaReady = true;
 }
 
