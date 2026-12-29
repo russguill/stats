@@ -138,7 +138,9 @@
   function renderTrend() {
     const last30 = data.days.slice(-30);
     const box = $('trend');
-    box.replaceChildren();
+    const tip = $('trend-tip');
+    tip.hidden = true;
+    box.replaceChildren(tip);
     const scores = last30.map((d) => d.score).filter(isNum);
     for (let i = 0; i < 30 - last30.length; i++) box.append(el('div', 'bar-tube'));
     last30.forEach((d, i) => {
@@ -147,7 +149,15 @@
       // Scale 30-100 to the full height so differences are easy to see.
       const h = isNum(d.score) ? Math.max(4, Math.min(100, ((d.score - 30) / 70) * 100)) : 0;
       bar.style.height = `${h}%`;
-      bar.title = `${shortDate(d.date)}: ${isNum(d.score) ? d.score : 'no score'}`;
+      const scoreText = isNum(d.score) ? String(d.score) : '--';
+      tube.tabIndex = 0;
+      tube.setAttribute('aria-label', `${longDate(d.date)}: ${isNum(d.score) ? `score ${d.score}` : 'no score'}`);
+      const show = () => showTip(tube, bar, d.date, scoreText);
+      tube.addEventListener('mouseenter', show);
+      tube.addEventListener('focus', show);
+      tube.addEventListener('click', show); // taps on a phone
+      tube.addEventListener('mouseleave', hideTip);
+      tube.addEventListener('blur', hideTip);
       tube.append(bar);
       box.append(tube);
     });
@@ -162,14 +172,39 @@
     $('axis-mid').textContent = last30.length > 2 ? shortDate(last30[Math.floor(last30.length / 2)].date) : '';
   }
 
-  function tile(label, value, unit, note) {
+  // Floating readout above the hovered day's bar.
+  function showTip(tube, bar, date, scoreText) {
+    const box = $('trend');
+    const tip = $('trend-tip');
+    for (const t of box.querySelectorAll('.bar-tube.active')) t.classList.remove('active');
+    tube.classList.add('active');
+    $('tip-date').textContent = dateObj(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    $('tip-score').textContent = scoreText;
+    tip.hidden = false;
+    const center = tube.offsetLeft + tube.offsetWidth / 2;
+    const half = tip.offsetWidth / 2;
+    const left = Math.max(half, Math.min(box.clientWidth - half, center));
+    const top = Math.max(tip.offsetHeight, tube.offsetTop + bar.offsetTop - 10);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  function hideTip() {
+    $('trend-tip').hidden = true;
+    for (const t of $('trend').querySelectorAll('.bar-tube.active')) t.classList.remove('active');
+  }
+
+  // `digits` pads the number with leading zeros, like a fixed bank of tubes.
+  function tile(label, value, unit, note, digits) {
     const t = el('div', 'tile');
     t.append(el('p', 'label', label));
     const row = el('div', 'tile-value');
     const box = el('div', 'tubes tubes-sm');
     box.setAttribute('role', 'img');
     box.setAttribute('aria-label', `${label} ${value}`);
-    tubes(box, value === '--' ? '--' : String(value).replace(/,/g, ''));
+    let shown = value === '--' ? '--' : String(value).replace(/,/g, '');
+    if (digits) shown = shown === '--' ? '-'.repeat(digits) : shown.padStart(digits, '0');
+    tubes(box, shown);
     row.append(box, el('span', 'tile-unit', unit));
     t.append(row, el('p', 'tile-note', note));
     return t;
@@ -208,11 +243,11 @@
 
     const tiles = [
       tile('Steps', isNum(steps) ? fmt(steps) : '--', per,
-        isNum(steps) && isNum(goal) && goal > 0 ? `${Math.round((steps / goal) * 100)}% of ${fmt(goal)} goal` : ''),
+        isNum(steps) && isNum(goal) && goal > 0 ? `${Math.round((steps / goal) * 100)}% of ${fmt(goal)} goal` : '', 5),
       tile('Intensity minutes', fmt(weekIntensity), 'this week',
-        weekIntensity >= intensityGoal ? `Weekly goal of ${intensityGoal} met` : `${intensityGoal - weekIntensity} to go for ${intensityGoal}`),
+        weekIntensity >= intensityGoal ? `Weekly goal of ${intensityGoal} met` : `${intensityGoal - weekIntensity} to go for ${intensityGoal}`, 3),
       tile('Workouts', String(weekWorkouts), 'this week',
-        weekWorkouts ? `${weekWorkoutMin} min total` : 'None logged yet this week'),
+        weekWorkouts ? `${weekWorkoutMin} min total` : 'None logged yet this week', 2),
       tile('Sleep score', isNum(sleep) ? String(sleep) : '--', sleepWord(sleep),
         single ? hm(last.sleep_seconds) : `${range}-day average`),
       tile('HRV', isNum(hrv) ? String(hrv) : '--', 'ms', single ? titleCase(last.hrv_status) : `${range}-day average`),

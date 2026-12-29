@@ -18,7 +18,6 @@
 
   <header class="top">
     <div class="title">
-      <p class="eyebrow">stats.russguill.com</p>
       <h1 id="heading">Loading…</h1>
     </div>
     <div class="controls">
@@ -54,7 +53,9 @@
       <p class="label">Last 30 days</p>
       <p id="trend-meta" class="muted small"></p>
     </div>
-    <div id="trend" class="trend" role="img" aria-label="Daily Overall Activity score for the last 30 days"></div>
+    <div id="trend" class="trend" role="group" aria-label="Daily Overall Activity score for the last 30 days">
+      <div id="trend-tip" class="trend-tip" aria-hidden="true" hidden><span id="tip-date"></span><span id="tip-score" class="lit"></span></div>
+    </div>
     <div class="axis"><span id="axis-start"></span><span id="axis-mid"></span><span>Today</span></div>
   </section>
 

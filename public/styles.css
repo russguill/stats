@@ -40,7 +40,6 @@ body {
 /* Header */
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
 .title { display: flex; flex-direction: column; gap: 6px; }
-.eyebrow { margin: 0; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
 h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; letter-spacing: 0.04em; color: var(--bright); }
 
 .controls { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -147,7 +146,20 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
 
 /* Trend */
 .trend-card { display: flex; flex-direction: column; gap: 20px; }
-.trend { height: 170px; display: flex; align-items: flex-end; gap: 8px; }
+.trend { position: relative; height: 170px; display: flex; align-items: flex-end; gap: 8px; }
+.bar-tube[tabindex] { cursor: default; }
+.bar-tube[tabindex]:hover, .bar-tube.active { border-color: rgba(255, 196, 138, 0.55); }
+.bar-tube[tabindex]:focus-visible { outline: 2px solid var(--lit); outline-offset: 2px; }
+.bar-tube.active .bar { background: #FFB060; box-shadow: 0 0 8px var(--glow), 0 0 18px rgba(255, 100, 20, 0.6); }
+.trend-tip {
+  position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
+  display: flex; align-items: baseline; gap: 10px; padding: 8px 12px;
+  border: 1px solid #5A3A20; border-radius: 8px; background: rgba(10, 8, 6, 0.94);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); font-size: 12px; color: var(--soft);
+  transform: translate(-50%, -100%);
+}
+.trend-tip[hidden] { display: none; }
+#tip-score { font-family: var(--digits); font-size: 30px; line-height: 1; }
 .bar-tube {
   flex: 1 1 0; height: 100%; padding: 2px; display: flex; align-items: flex-end;
   border: 1px solid rgba(255, 210, 170, 0.12); border-radius: 999px; background: #130E0A;
