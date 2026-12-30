@@ -22,6 +22,16 @@ Each pillar is scored 0–100 against your own baseline (the median of the previ
 
 If a pillar has no data for a day, the other weights are rescaled. Today's running totals (steps, intensity minutes, calories) are compared against a baseline pro-rated for the time of day, so the score isn't low every morning. Weights and the scoring curve are in `src/score.js`.
 
+## Challenges & achievements
+
+Every Monday brings four new challenges, and the first of each month brings three monthly ones. Each week has one walking challenge and one strength challenge, plus two from other areas (steps, sleep, intensity, stress), and none repeats last week's. Running is left out.
+
+Targets come from the twelve months before the challenge starts. A weekly target sits at the 65th percentile of your past weeks, so it's something you've done about one week in three. Monthly targets use the 60th percentile of past months. Each challenge says how often you've reached it. Challenges are saved when they're picked, so targets don't move mid-week.
+
+Finish one and it earns a medallion on `/achievements.html`, with the challenge and its date range. Weekly medallions have a plain rim and monthly ones a notched rim.
+
+The achievements page also holds a small profile: birthdate (for an estimated max heart rate, used by brisk-walk challenges) and height (for stride length, used to turn steps into miles). Both are stored in D1, not in this repo. Weight comes from Garmin. The logic is in `src/challenges.js`.
+
 ## Goals & insights
 
 Below the daily tiles:

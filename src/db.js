@@ -1,5 +1,7 @@
 // D1 helpers. The schema is created on first use so nothing has to be applied by hand.
 
+import { CHALLENGE_SCHEMA } from './challenges.js';
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS days (
     date TEXT PRIMARY KEY, steps INTEGER, step_goal INTEGER, intensity_min INTEGER,
@@ -17,6 +19,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS goals (
     week_start TEXT, kind TEXT, target REAL, status TEXT, updated_at TEXT,
     PRIMARY KEY (week_start, kind))`,
+  ...CHALLENGE_SCHEMA,
 ];
 
 export const DAY_FIELDS = [

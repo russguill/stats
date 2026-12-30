@@ -11,6 +11,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@200;300&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
 <link rel="stylesheet" href="/styles.css">
+<script src="/medal.js" defer></script>
+<script src="/challenges.js" defer></script>
 <script src="/goals.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
@@ -22,6 +24,7 @@
       <h1 id="heading">Loading…</h1>
     </div>
     <div class="controls">
+    <a class="sync" href="/achievements.html">Achievements</a>
     <button type="button" id="sync-btn" class="sync">Sync now</button>
     <div class="ranges" role="group" aria-label="Time range">
       <button type="button" class="range" data-range="today" aria-pressed="true">Today</button>
@@ -61,6 +64,8 @@
   </section>
 
   <section id="tiles" class="tiles"></section>
+
+  <div id="challenges" class="goals" aria-live="polite"></div>
 
   <div id="goals" class="goals" aria-live="polite"></div>
 

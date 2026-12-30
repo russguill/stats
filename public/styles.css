@@ -265,3 +265,53 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
   .grecap { padding: 20px; }
   .range { flex: 1 1 0; padding: 0 8px; }
 }
+
+/* Challenges (dashboard) */
+a.sync { text-decoration: none; }
+.chead-left { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+.inline-link { color: var(--lit); }
+.cblock { display: flex; flex-direction: column; gap: 20px; }
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+.ccard { border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.ccard-done { border-color: #5A3A20; background: rgba(255, 138, 42, 0.05); }
+.ctop { display: flex; gap: 14px; align-items: flex-start; }
+.ctop .medal { flex: none; }
+.ctext { display: flex; flex-direction: column; gap: 6px; }
+.ctitle { margin: 0; color: var(--bright); font-size: 14px; line-height: 1.4; }
+.cwhy { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.cfoot { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+
+/* Medallions */
+.medal { display: block; overflow: visible; filter: drop-shadow(0 0 6px rgba(255, 120, 30, 0.45)); }
+.medal .m-ribbon { fill: #5A2E14; }
+.medal .m-ribbon-b { fill: #6E3A18; }
+.medal .m-ribbon-line { fill: none; stroke: #FF8A2A; stroke-width: 2; opacity: 0.7; }
+.medal .m-rim { fill: #3A220F; stroke: #FF8A2A; stroke-width: 2; }
+.medal-month .m-rim { fill: #4A2C10; stroke: #FFC48A; }
+.medal .m-face { fill: #1A120C; }
+.medal .m-ring { fill: none; stroke: #FF8A2A; stroke-width: 1.5; opacity: 0.8; }
+.medal .m-ring-thin { stroke-width: 0.75; opacity: 0.5; }
+.medal .m-icon { fill: none; stroke: #FFC48A; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.medal .m-stamp { fill: #FFC48A; font: 500 8px var(--mono); letter-spacing: 0.14em; }
+.medal-locked { filter: none; }
+.medal-locked .m-ribbon, .medal-locked .m-ribbon-b { fill: #241B15; }
+.medal-locked .m-ribbon-line, .medal-locked .m-ring { stroke: #4A3B30; }
+.medal-locked .m-rim { fill: #16110D; stroke: #4A3B30; }
+.medal-locked .m-icon { stroke: #6E5A4C; }
+.medal-locked .m-stamp { fill: #6E5A4C; }
+
+/* Achievements page */
+.acount { flex: 1 1 200px; display: flex; flex-direction: column; gap: 14px; padding: 24px; }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 24px; margin-top: 20px; }
+.mcard { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.mcap { display: flex; flex-direction: column; gap: 4px; }
+.mtitle { margin: 0; color: var(--bright); font-size: 13px; line-height: 1.4; }
+.mcard-locked .mtitle { color: var(--soft); }
+.earned { display: flex; flex-direction: column; gap: 24px; }
+.pcard { display: flex; flex-direction: column; gap: 16px; scroll-margin-top: 24px; }
+.pnote { line-height: 1.6; max-width: 70ch; }
+.pform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 20px; }
+.pfield { display: flex; flex-direction: column; gap: 8px; }
+.phgt { display: flex; gap: 10px; }
+.phgt input { width: 72px; }
+.pform input[type="date"] { color-scheme: dark; min-width: 180px; }

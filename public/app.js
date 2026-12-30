@@ -365,6 +365,7 @@
       if (!res.ok) throw new Error(`The server answered ${res.status}`);
       data = await res.json();
       render();
+      document.dispatchEvent(new Event('stats:loaded'));
     } catch (err) {
       showStatus(`Couldn’t load your data. ${err.message}`);
     }

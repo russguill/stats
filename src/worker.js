@@ -1,4 +1,5 @@
 import { Garmin } from './garmin.js';
+import { refreshChallenges, readProfile, ageOn, describe, mondayOf, monthStart } from './challenges.js';
 import { isAllowed } from './access.js';
 import { scoreDays, activityLoad, WEIGHTS } from './score.js';
 import {
@@ -109,6 +110,11 @@ export async function syncRecent(env, { keepRaw = false } = {}) {
 
   const hasActivities = !!(await db.prepare('SELECT 1 AS x FROM activities LIMIT 1').first());
   await rescoreRange(env, now, addDays(today, -(RESCORE_DAYS - 1)), today, hasActivities);
+  try {
+    await refreshChallenges(db, today);
+  } catch (err) {
+    recent.errors.push(`challenges: ${err.message}`);
+  }
   await finish(db, g, recent.errors);
   return {
     ok: recent.errors.length === 0, errors: recent.errors,
@@ -283,6 +289,80 @@ async function apiGoalsPost(env, request) {
   return json({ ok: true });
 }
 
+// ---------- challenges, achievements, profile ----------
+
+function challengeOut(ch) {
+  const pct = ch.target > 0 ? Math.min(ch.value / ch.target, 1) : 0;
+  return {
+    id: ch.id, period: ch.period, start: ch.start, end: ch.end, kind: ch.kind, cat: ch.cat,
+    target: ch.target, param: ch.param, title: ch.title, why: ch.why, status: ch.status,
+    value: ch.value, completed_on: ch.completed_on, pct, ...describe(ch),
+  };
+}
+
+async function apiChallenges(env) {
+  await ensureSchema(env.DB);
+  const today = localParts(env.TIMEZONE).date;
+  await refreshChallenges(env.DB, today);
+  const week = mondayOf(today);
+  const month = monthStart(today);
+  const [{ results }, earned, profile] = await Promise.all([
+    env.DB.prepare('SELECT * FROM challenges WHERE start IN (?, ?) ORDER BY period DESC, created_at, id').bind(week, month).all(),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM challenges WHERE status = 'done'").first(),
+    readProfile(env.DB),
+  ]);
+  // Walking first, then strength, then the rest.
+  const order = ['walk', 'heart', 'lift', 'steps', 'effort', 'sleep', 'calm'];
+  const list = results.map(challengeOut).sort((a, b) => order.indexOf(a.cat) - order.indexOf(b.cat));
+  return json({
+    today,
+    profileSet: !!(profile.birthdate && profile.height_in),
+    earned: earned ? earned.n : 0,
+    week: { start: week, end: addDays(week, 6), items: list.filter((c) => c.period === 'week') },
+    month: { start: month, items: list.filter((c) => c.period === 'month') },
+  });
+}
+
+async function apiAchievements(env) {
+  await ensureSchema(env.DB);
+  const today = localParts(env.TIMEZONE).date;
+  const [{ results: done }, { results: open }, tally] = await Promise.all([
+    env.DB.prepare("SELECT * FROM challenges WHERE status = 'done' ORDER BY completed_on DESC, period DESC, id").all(),
+    env.DB.prepare("SELECT * FROM challenges WHERE status = 'active' AND end >= ? ORDER BY period DESC, created_at, id").bind(today).all(),
+    env.DB.prepare("SELECT period, status, COUNT(*) AS n FROM challenges GROUP BY period, status").all(),
+  ]);
+  return json({ today, earned: done.map(challengeOut), open: open.map(challengeOut), tally: tally.results });
+}
+
+async function apiProfileGet(env) {
+  await ensureSchema(env.DB);
+  const p = await readProfile(env.DB);
+  const today = localParts(env.TIMEZONE).date;
+  return json({ ...p, age: p.birthdate ? ageOn(p.birthdate, today) : null });
+}
+
+async function apiProfilePost(env, request) {
+  await ensureSchema(env.DB);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'Expected JSON' }, 400); }
+  const today = localParts(env.TIMEZONE).date;
+  const birthdate = String((body && body.birthdate) || '');
+  const height = Number(body && body.height_in);
+  if (!DATE_RE.test(birthdate) || birthdate < '1900-01-01' || birthdate >= today || ageOn(birthdate, today) < 13) {
+    return json({ error: 'Enter a birthdate as YYYY-MM-DD' }, 400);
+  }
+  if (!Number.isFinite(height) || height < 36 || height > 96) return json({ error: 'Height should be 36–96 inches' }, 400);
+  const before = await readProfile(env.DB);
+  await env.DB.batch([
+    setStateStmt(env.DB, 'profile_birthdate', birthdate),
+    setStateStmt(env.DB, 'profile_height_in', Math.round(height * 10) / 10),
+  ]);
+  const changed = before.birthdate !== birthdate || before.height_in !== Math.round(height * 10) / 10;
+  // Re-pick this week's and month's unfinished challenges so they can use the new profile.
+  if (changed) await refreshChallenges(env.DB, today, { regenerate: true });
+  return json({ ok: true, age: ageOn(birthdate, today) });
+}
+
 async function apiDebug(env) {
   await ensureSchema(env.DB);
   const { results } = await env.DB.prepare('SELECT endpoint, fetched_at, body FROM raw ORDER BY endpoint').all();
@@ -310,6 +390,13 @@ export default {
         return await apiGoalsPost(env, request);
       }
       if (url.pathname === '/api/debug' && request.method === 'GET') return await apiDebug(env);
+      if (url.pathname === '/api/challenges' && request.method === 'GET') return await apiChallenges(env);
+      if (url.pathname === '/api/achievements' && request.method === 'GET') return await apiAchievements(env);
+      if (url.pathname === '/api/profile' && request.method === 'GET') return await apiProfileGet(env);
+      if (url.pathname === '/api/profile' && request.method === 'POST') {
+        if (request.headers.get('x-stats-request') !== '1') return json({ error: 'Missing request header' }, 400);
+        return await apiProfilePost(env, request);
+      }
       if (url.pathname === '/api/sync' && request.method === 'POST') {
         // A custom header can't be sent from another site without permission,
         // so this stops other pages from triggering syncs.

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0A0806">
+<title>Achievements · stats.russguill.com</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@200;300&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="/styles.css">
+<script src="/medal.js" defer></script>
+<script src="/achievements.js" defer></script>
+</head>
+<body>
+<main class="wrap">
+
+  <header class="top">
+    <div class="title">
+      <h1>Achievements</h1>
+      <p class="muted small">A medallion for every challenge you finish</p>
+    </div>
+    <div class="controls">
+      <a class="sync" href="/">Dashboard</a>
+    </div>
+  </header>
+
+  <p id="status" class="status" role="status" hidden></p>
+
+  <section class="row">
+    <div class="card acount">
+      <p class="label">Medallions</p>
+      <div id="count-all" class="tubes tubes-sm" role="img" aria-label="Medallions earned"></div>
+    </div>
+    <div class="card acount">
+      <p class="label">Weekly</p>
+      <div id="count-week" class="tubes tubes-sm" role="img" aria-label="Weekly medallions"></div>
+      <p id="rate-week" class="muted small"></p>
+    </div>
+    <div class="card acount">
+      <p class="label">Monthly</p>
+      <div id="count-month" class="tubes tubes-sm" role="img" aria-label="Monthly medallions"></div>
+      <p id="rate-month" class="muted small"></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <p class="label">Up for grabs</p>
+      <p class="muted small">Unlit until you finish them</p>
+    </div>
+    <div id="open" class="mgrid"></div>
+  </section>
+
+  <section id="earned" class="earned" aria-live="polite"></section>
+
+  <section id="profile" class="card pcard">
+    <div class="card-head">
+      <p class="label">Your profile</p>
+      <p id="profile-summary" class="muted small"></p>
+    </div>
+    <p class="soft small pnote">Your age sets an estimated max heart rate for brisk-walk challenges, and your height sets the stride used to turn steps into miles. Weight comes from Garmin. These are saved in the dashboard’s private database, not in the code on GitHub.</p>
+    <form id="profile-form" class="pform" novalidate>
+      <label class="pfield">
+        <span class="label">Birthdate</span>
+        <input id="p-birth" class="ginput" type="date" required>
+      </label>
+      <div class="pfield">
+        <span class="label" id="h-label">Height</span>
+        <div class="phgt" role="group" aria-labelledby="h-label">
+          <label><input id="p-ft" class="ginput" type="number" min="3" max="8" inputmode="numeric" required> <span class="muted small">ft</span></label>
+          <label><input id="p-in" class="ginput" type="number" min="0" max="11" inputmode="numeric" required> <span class="muted small">in</span></label>
+        </div>
+      </div>
+      <button type="submit" class="gbtn primary">Save</button>
+      <p id="profile-msg" class="muted small" role="status"></p>
+    </form>
+  </section>
+
+</main>
+</body>
+</html>
