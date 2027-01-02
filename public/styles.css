@@ -100,7 +100,7 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
   border: 1px solid rgba(255, 236, 218, 0.2);
   border-radius: 999px 999px 14px 14px;
   background:
-    radial-gradient(ellipse 85% 50% at 50% 58%, rgba(255, 96, 20, 0.2), transparent 72%),
+    radial-gradient(ellipse 85% 50% at 50% 58%, rgba(255, 96, 20, 0.28), transparent 72%),
     radial-gradient(ellipse 60% 30% at 50% 100%, rgba(150, 90, 255, 0.1), transparent 80%),
     linear-gradient(90deg, rgba(0, 0, 0, 0.78), rgba(30, 18, 10, 0.05) 20%, rgba(255, 220, 190, 0.035) 50%, rgba(30, 18, 10, 0.05) 80%, rgba(0, 0, 0, 0.78)),
     linear-gradient(180deg, #17100B, #0D0907 30%, #0D0907 80%, #140D09);
@@ -110,8 +110,7 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
     inset -3px 0 6px rgba(255, 255, 255, 0.03),
     inset 0 3px 2px rgba(255, 255, 255, 0.12),
     inset 0 -20px 30px rgba(255, 110, 30, 0.2),
-    0 18px 30px rgba(0, 0, 0, 0.75),
-    0 0 34px rgba(255, 90, 10, 0.18);
+    0 0 34px rgba(255, 90, 10, 0.16);
 }
 /* Glass reflections: strong on the left, faint on the right, bright at the dome. */
 .tube::before {
@@ -127,7 +126,7 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
   content: ""; position: absolute; bottom: -14px; left: 4%; right: 4%; height: 13px;
   border-radius: 3px 3px 8px 8px;
   background: linear-gradient(180deg, #2A211B, #0C0806 75%);
-  box-shadow: inset 0 1px 0 rgba(255, 220, 190, 0.18), inset 0 -2px 3px rgba(0, 0, 0, 0.6), 0 6px 12px rgba(0, 0, 0, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 190, 0.18), inset 0 -2px 3px rgba(0, 0, 0, 0.6), 0 8px 14px rgba(0, 0, 0, 0.8);
 }
 .tube .ghost, .tube .lit { font-family: var(--digits); line-height: 1; font-weight: 100 !important; }
 /* All ten cathodes, stacked as faint wire */
@@ -135,7 +134,7 @@ h1 { margin: 0; font-family: var(--digits); font-weight: 300; font-size: 44px; l
 /* The lit cathode: hot core, orange plasma, a hint of violet */
 .tube .lit {
   position: relative; z-index: 2; color: #FFF0DA; -webkit-text-stroke: 1.5px #FFB866;
-  text-shadow: 0 0 1px #FFF4E6, 0 0 4px #FFA24A, 0 0 10px #FF6A10, 0 0 22px #FF4A00, 0 0 48px rgba(255, 60, 0, 0.5), 0 0 80px rgba(200, 60, 120, 0.18);
+  text-shadow: 0 0 1px #FFF4E6, 0 0 4px #FFA24A, 0 0 10px #FF6A10, 0 0 20px rgba(255, 74, 0, 0.85);
   animation: flicker 7s infinite steps(1);
 }
 .tubes-sm .tube .lit { -webkit-text-stroke: 1px #FFB866; }
