@@ -10,12 +10,19 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  // One nixie tube: all ten cathodes stacked behind the lit digit, the anode mesh in
+  // front, then the glass tip, getter film, support wires, and pins.
   function tubes(container, text) {
     container.replaceChildren();
     for (const ch of String(text)) {
       const t = el('div', 'tube');
       t.setAttribute('aria-hidden', 'true');
-      t.append(el('span', 'ghost', '8'), el('span', 'lit', ch));
+      if (ch === '-') t.classList.add('off');
+      t.append(el('span', 'pip'), el('span', 'film'), el('span', 'post l'), el('span', 'post r'));
+      for (let d = 0; d < 10; d++) t.append(el('span', 'ghost', String(d)));
+      const pins = el('span', 'pins');
+      for (let i = 0; i < 5; i++) pins.append(el('i'));
+      t.append(el('span', 'lit', ch === '-' ? '0' : ch), el('span', 'mesh'), pins);
       container.append(t);
     }
   }

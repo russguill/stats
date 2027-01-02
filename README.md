@@ -32,7 +32,7 @@ Finish one and it earns a medallion on `/achievements.html`, with the challenge 
 
 The achievements page also holds a small profile: birthdate (for an estimated max heart rate, used by brisk-walk challenges) and height (for stride length, used to turn steps into miles). Both are stored in D1, not in this repo. Weight comes from Garmin. The logic is in `src/challenges.js`.
 
-## Goals & insights
+## Goals & Insights
 
 Below the daily tiles:
 

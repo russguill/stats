@@ -1,4 +1,4 @@
-// Goals & insights. Everything here is worked out in the browser from the days
+// Goals & Insights. Everything here is worked out in the browser from the days
 // the dashboard already loaded, so it adds no work for the Worker. Only accepting,
 // adjusting, or skipping a goal sends a small save to /api/goals.
 //
@@ -389,7 +389,7 @@
       const ctxBase = { today, daysLeft, week };
 
       const head = el('div', 'gsection-head');
-      head.append(el('h2', 'gh2', 'Goals & insights'), el('p', 'muted small', `Week of ${shortDate(week)} – ${shortDate(addDays(week, 6))}`));
+      head.append(el('h2', 'gh2', 'Goals & Insights'), el('p', 'muted small', `Week of ${shortDate(week)} – ${shortDate(addDays(week, 6))}`));
       root.append(head);
       if (state.error) root.append(el('p', 'status', state.error));
 
